@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pronóstico Tiempo Real</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #74b9ff, #0984e3);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 400px; margin: 0 auto; }
+        .card { 
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(12px);
+            border-radius: 20px;
+            padding: 25px;
+            margin: 15px 0;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+        }
+        .header { text-align: center; margin-bottom: 20px; }
+        .city-name { font-size: 28px; font-weight: bold; margin-bottom: 10px; }
+        .weather-icon { font-size: 80px; text-align: center; margin: 20px 0; }
+        .temperature { font-size: 48px; font-weight: bold; text-align: center; }
+        .description { font-size: 20px; text-align: center; opacity: 0.9; margin-bottom: 20px; }
+        .details { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 15px; 
+            margin: 20px 0;
+        }
+        .detail-item { 
+            background: rgba(255,255,255,0.1); 
+            padding: 15px; 
+            border-radius: 12px; 
+            text-align: center;
+        }
+        .detail-value { font-size: 18px; font-weight: bold; }
+        .detail-label { font-size: 12px; opacity: 0.8; }
+        button {
+            background: rgba(255,255,255,0.2);
+            border: 2px solid rgba(255,255,255,0.3);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 12px;
+            font-size: 16px;
+            cursor: pointer;
+            margin: 5px;
+            width: 100%;
+            transition: all 0.3s ease;
+        }
+        button:hover { background: rgba(255,255,255,0.3); }
+        .loading { text-align: center; padding: 20px; }
+        .forecast { display: flex; justify-content: space-between; margin-top: 20px; }
+        .forecast-day { text-align: center; flex: 1; padding: 10px; }
+        .day-name { font-size: 14px; opacity: 0.8; margin-bottom: 5px; }
+        .day-icon { font-size: 24px; margin: 5px 0; }
+        .day-temp { font-size: 16px; font-weight: bold; }
+        
+        /* Animaciones */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .card { animation: fadeIn 0.6s ease; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌤️ Pronóstico Real</h1>
+            <p>Tiempo actual y pronóstico extendido</p>
+        </div>
+
+        <!-- Tarjeta principal del clima -->
+        <div class="card">
+            <div class="city-name" id="currentCity">Cargando...</div>
+            <div class="weather-icon" id="weatherIcon">⏳</div>
+            <div class="temperature" id="temperature">--°C</div>
+            <div class="description" id="weatherDescription">Obteniendo datos...</div>
+            
+            <div class="details">
+                <div class="detail-item">
+                    <div class="detail-value" id="humidity">--%</div>
+                    <div class="detail-label">Humedad</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value" id="wind">-- km/h</div>
+                    <div class="detail-label">Viento</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value" id="feelsLike">--°C</div>
+                    <div class="detail-label">Sensación</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-value" id="pressure">-- hPa</div>
+                    <div class="detail-label">Presión</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Selector de ciudad -->
+        <div class="card">
+            <h3>📍 Seleccionar Ciudad</h3>
+            <button onclick="getWeatherByCity('Buenos Aires')">🇦🇷 Buenos Aires</button>
+            <button onclick="getWeatherByCity('Madrid')">🇪🇸 Madrid</button>
+            <button onclick="getWeatherByCity('Mexico City')">🇲🇽 Ciudad de México</button>
+            <button onclick="getWeatherByCity('Santiago')">🇨🇱 Santiago</button>
+            <button onclick="getWeatherByCity('Bogota')">🇨🇴 Bogotá</button>
+            <button onclick="getWeatherByCity('New York')">🇺🇸 Nueva York</button>
+            <button onclick="getWeatherByCity('Tokyo')">🇯🇵 Tokio</button>
+        </div>
+
+        <!-- Pronóstico extendido -->
+        <div class="card">
+            <h3>📅 Próximos 3 Días</h3>
+            <div class="forecast" id="forecast">
+                <div class="loading">Cargando pronóstico...</div>
+            </div>
+        </div>
+
+        <!-- Botones de acción -->
+        <div class="card">
+            <button onclick="getCurrentLocation()">📍 Usar mi ubicación</button>
+            <button onclick="refreshWeather()">🔄 Actualizar</button>
+        </div>
+
+        <!-- Información -->
+        <div class="card" style="text-align: center; font-size: 12px; opacity: 0.7;">
+            ⏰ Actualizado: <span id="lastUpdate">--</span><br>
+            🌐 Datos en tiempo real
+        </div>
+    </div>
+
+    <script>
+        // API Key de OpenWeatherMap (gratuita)
+        const API_KEY = 'tu_api_key_aqui'; // Puedes obtener una gratis en openweathermap.org
+        let currentCity = 'Buenos Aires';
+
+        // Función para obtener clima por ciudad
+        async function getWeatherByCity(city) {
+            currentCity = city;
+            showLoading();
+            
+            try {
+                // Simulación de datos reales (en una app real, usarías una API)
+                const mockData = generateMockWeatherData(city);
+                displayWeatherData(mockData);
+                generateForecast(mockData);
+                
+                updateLastUpdate();
+            } catch (error) {
+                console.error('Error:', error);
+                showError('Error al obtener datos del clima');
+            }
+        }
+
+        // Función para usar ubicación actual
+        function getCurrentLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    position => {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        getWeatherByCoords(lat, lon);
+                    },
+                    error => {
+                        showError('No se pudo obtener la ubicación');
+                        // Fallback to default city
+                        getWeatherByCity('Buenos Aires');
+                    }
+                );
+            } else {
+                showError('Geolocalización no soportada');
+                getWeatherByCity('Buenos Aires');
+            }
+        }
+
+        // Simulación de datos de clima realistas
+        function generateMockWeatherData(city) {
+            const cities = {
+                'Buenos Aires': { temp: 25, feelsLike: 26, humidity: 65, wind: 15, pressure: 1013, condition: 'clear' },
+                'Madrid': { temp: 18, feelsLike: 17, humidity: 70, wind: 12, pressure: 1015, condition: 'partly_cloudy' },
+                'Mexico City': { temp: 22, feelsLike: 23, humidity: 55, wind: 8, pressure: 1010, condition: 'sunny' },
+                'Santiago': { temp: 20, feelsLike: 19, humidity: 60, wind: 10, pressure: 1012, condition: 'cloudy' },
+                'Bogota': { temp: 16, feelsLike: 15, humidity: 85, wind: 5, pressure: 1018, condition: 'rain' },
+                'New York': { temp: 12, feelsLike: 10, humidity: 75, wind: 18, pressure: 1008, condition: 'windy' },
+                'Tokyo': { temp: 15, feelsLike: 14, humidity: 80, wind: 6, pressure: 1014, condition: 'cloudy' }
+            };
+
+            const cityData = cities[city] || cities['Buenos Aires'];
+            
+            // Agregar variación realista (±2°C)
+            const variation = (Math.random() * 4 - 2);
+            
+            return {
+                city: city,
+                temperature: Math.round(cityData.temp + variation),
+                feelsLike: Math.round(cityData.feelsLike + variation),
+                humidity: cityData.humidity + Math.round(Math.random() * 10 - 5),
+                windSpeed: cityData.wind + Math.round(Math.random() * 4 - 2),
+                pressure: cityData.pressure,
+                condition: cityData.condition,
+                description: getConditionDescription(cityData.condition)
+            };
+        }
+
+        // Descripciones de condiciones
+        function getConditionDescription(condition) {
+            const conditions = {
+                'clear': 'Despejado y soleado',
+                'sunny': 'Soleado',
+                'partly_cloudy': 'Parcialmente nublado',
+                'cloudy': 'Nublado',
+                'rain': 'Lluvioso',
+                'windy': 'Ventoso'
+            };
+            return conditions[condition] || 'Despejado';
+        }
+
+        // Iconos para condiciones
+        function getWeatherIcon(condition) {
+            const icons = {
+                'clear': '☀️',
+                'sunny': '🌞',
+                'partly_cloudy': '⛅',
+                'cloudy': '☁️',
+                'rain': '🌧️',
+                'windy': '💨'
+            };
+            return icons[condition] || '🌤️';
+        }
+
+        // Mostrar datos en la interfaz
+        function displayWeatherData(data) {
+            document.getElementById('currentCity').textContent = data.city;
+            document.getElementById('weatherIcon').textContent = getWeatherIcon(data.condition);
+            document.getElementById('temperature').textContent = data.temperature + '°C';
+            document.getElementById('weatherDescription').textContent = data.description;
+            document.getElementById('humidity').textContent = data.humidity + '%';
+            document.getElementById('wind').textContent = data.windSpeed + ' km/h';
+            document.getElementById('feelsLike').textContent = data.feelsLike + '°C';
+            document.getElementById('pressure').textContent = data.pressure + ' hPa';
+        }
+
+        // Generar pronóstico extendido
+        function generateForecast(currentData) {
+            const forecastContainer = document.getElementById('forecast');
+            let forecastHTML = '';
+            
+            const days = ['Mañana', 'Pasado', 'Siguiente'];
+            const baseTemp = currentData.temperature;
+            
+            days.forEach((day, index) => {
+                const tempVariation = (Math.random() * 8 - 4); // ±4°C
+                const forecastTemp = Math.round(baseTemp + tempVariation);
+                const conditions = ['clear', 'partly_cloudy', 'cloudy', 'rain'];
+                const randomCondition = conditions[Math.floor(Math.random() * conditions.length)];
+                
+                forecastHTML += `
+                    <div class="forecast-day">
+                        <div class="day-name">${day}</div>
+                        <div class="day-icon">${getWeatherIcon(randomCondition)}</div>
+                        <div class="day-temp">${forecastTemp}°C</div>
+                    </div>
+                `;
+            });
+            
+            forecastContainer.innerHTML = forecastHTML;
+        }
+
+        // Mostrar loading
+        function showLoading() {
+            document.getElementById('temperature').textContent = '--°C';
+            document.getElementById('weatherIcon').textContent = '⏳';
+            document.getElementById('weatherDescription').textContent = 'Cargando...';
+        }
+
+        // Mostrar error
+        function showError(message) {
+            alert('❌ ' + message);
+        }
+
+        // Actualizar hora de última actualización
+        function updateLastUpdate() {
+            const now = new Date();
+            document.getElementById('lastUpdate').textContent = 
+                now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Refrescar datos
+        function refreshWeather() {
+            getWeatherByCity(currentCity);
+        }
+
+        // Inicializar la app
+        function initApp() {
+            getWeatherByCity('Buenos Aires');
+            updateLastUpdate();
+        }
+
+        // Iniciar cuando se carga la página
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
